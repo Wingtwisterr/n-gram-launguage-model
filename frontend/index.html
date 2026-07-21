@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>N-Gram Engine</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=JetBrains+Mono:wght@300;400;500;700&display=swap" rel="stylesheet"/>
+<style>
+:root {
+  --bg:      #06080d;
+  --s1:      #0b0e16;
+  --s2:      #111520;
+  --s3:      #181d2c;
+  --border:  #1e2436;
+  --border2: #252d42;
+  --amber:   #f0a500;
+  --amber-d: #c47f00;
+  --amber-g: rgba(240,165,0,0.07);
+  --text:    #e2e8f8;
+  --muted:   #4a5578;
+  --muted2:  #6b7a9e;
+  --green:   #22c98a;
+  --red:     #f05a5a;
+  --mono:    'JetBrains Mono', monospace;
+  --display: 'Syne', sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: var(--bg); color: var(--text); font-family: var(--mono); min-height: 100vh; }
+
+/* ── HEADER ── */
+header {
+  background: var(--s1);
+  border-bottom: 1px solid var(--border);
+  padding: 0 32px;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.brand { font-family: var(--display); font-size: 17px; font-weight: 800; color: var(--amber); letter-spacing: -0.5px; }
+.brand-sep { color: var(--muted); margin: 0 4px; }
+.header-sub { font-size: 10px; color: var(--muted); letter-spacing: 2px; text-transform: uppercase; }
+.header-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); animation: blink 1.4s ease infinite; flex-shrink: 0; }
+.dot.ok  { background: var(--green); animation: none; }
+.dot.err { background: var(--red);   animation: none; }
+#statusLabel { font-size: 10px; color: var(--muted2); }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+
+/* ── STAT STRIP ── */
+.stat-strip { display: grid; grid-template-columns: repeat(6,1fr); border-bottom: 1px solid var(--border); }
+.stat-cell { padding: 16px 22px; border-right: 1px solid var(--border); }
+.stat-cell:last-child { border-right: none; }
+.stat-key { font-size: 8px; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.stat-val { font-family: var(--display); font-size: 22px; font-weight: 800; color: var(--amber); letter-spacing: -1px; line-height: 1; }
+.stat-val.plain { color: var(--text); font-size: 18px; }
+
+/* ── DASHBOARD GRID ── */
+.dashboard {
+  display: grid;
+  grid-template-columns: 1fr 360px;
+  min-height: calc(100vh - 54px - 57px);
+}
+.col-left  { border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+.col-right { display: flex; flex-direction: column; }
+
+/* ── SECTION HEADER ── */
+.sec-head {
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--s1);
+  flex-shrink: 0;
+}
+.sec-label { font-size: 8px; letter-spacing: 2.5px; text-transform: uppercase; color: var(--muted); }
+.sec-meta  { font-size: 10px; color: var(--muted2); }
+
+/* ── AUTOCOMPLETE ── */
+.ac-section { border-bottom: 1px solid var(--border); }
+.ac-input-wrap { padding: 16px 20px; background: var(--bg); }
+textarea#userInput {
+  width: 100%;
+  background: var(--s1);
+  border: 1px solid var(--border2);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 300;
+  padding: 13px 16px;
+  resize: none;
+  outline: none;
+  line-height: 1.6;
+  height: 72px;
+  transition: border-color 0.2s;
+}
+textarea#userInput:focus { border-color: var(--amber); }
+textarea#userInput::placeholder { color: var(--muted); }
+.ac-hint { font-size: 9px; color: var(--muted); margin-top: 8px; letter-spacing: 0.3px; }
+.ac-hint em { color: var(--amber-d); font-style: normal; }
+
+/* ── SUGGESTIONS ── */
+.sug-wrap { padding: 12px 20px; display: flex; flex-direction: column; gap: 4px; }
+.sug-row {
+  display: grid;
+  grid-template-columns: 28px 1fr 100px 54px 58px;
+  align-items: center;
+  background: var(--s1);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s;
+  overflow: hidden;
+}
+.sug-row:hover { border-color: var(--amber); background: var(--amber-g); }
+.sug-rank {
+  font-size: 9px; color: var(--muted); text-align: center;
+  border-right: 1px solid var(--border);
+  align-self: stretch; display: flex; align-items: center; justify-content: center;
+}
+.sug-word { font-size: 13px; font-weight: 500; color: var(--text); padding: 11px 14px; }
+.sug-bar-wrap { padding: 0 10px; display: flex; align-items: center; }
+.sug-bar-bg   { flex: 1; height: 2px; background: var(--border2); }
+.sug-bar-fill { height: 100%; background: var(--amber); }
+.sug-prob { font-size: 9px; color: var(--amber); text-align: right; padding-right: 10px; }
+.sug-ngram {
+  font-size: 9px; color: var(--muted2); background: var(--s3);
+  border-left: 1px solid var(--border);
+  align-self: stretch; display: flex; align-items: center; justify-content: center;
+}
+
+/* ── RIGHT: CHART ── */
+.chart-section { flex: 1; display: flex; flex-direction: column; }
+.chart-wrap { padding: 20px 20px 16px; flex: 1; display: flex; flex-direction: column; justify-content: center; }
+canvas#perpChart { width: 100%; display: block; }
+
+/* ── RIGHT: CONFIG ── */
+.cfg-section { border-top: 1px solid var(--border); }
+.cfg-row {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+}
+.cfg-row:last-child { border-bottom: none; }
+.cfg-key { color: var(--muted); }
+.cfg-val { color: var(--amber); font-weight: 500; }
+
+/* ── SHARED ── */
+.empty-state { font-size: 11px; color: var(--muted); text-align: center; padding: 24px 0; letter-spacing: 0.4px; }
+.loading { display: flex; gap: 5px; align-items: center; justify-content: center; padding: 22px 0; }
+.loading span { width: 4px; height: 4px; border-radius: 50%; background: var(--amber); animation: pd 1.1s infinite; }
+.loading span:nth-child(2) { animation-delay: .18s; }
+.loading span:nth-child(3) { animation-delay: .36s; }
+@keyframes pd { 0%,100%{transform:scale(1);opacity:.3} 50%{transform:scale(1.6);opacity:1} }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="brand">NGRAM<span class="brand-sep">·</span>X</div>
+  <div class="header-sub">Language Engine</div>
+  <div class="header-right">
+    <div class="dot" id="statusDot"></div>
+    <span id="statusLabel">Connecting…</span>
+  </div>
+</header>
+
+<!-- STAT STRIP -->
+<div class="stat-strip">
+  <div class="stat-cell"><div class="stat-key">Vocabulary</div><div class="stat-val" id="sv0">—</div></div>
+  <div class="stat-cell"><div class="stat-key">Train Sents</div><div class="stat-val" id="sv1">—</div></div>
+  <div class="stat-cell"><div class="stat-key">Test Sents</div><div class="stat-val" id="sv2">—</div></div>
+  <div class="stat-cell"><div class="stat-key">OOV Threshold</div><div class="stat-val plain" id="sv3">—</div></div>
+  <div class="stat-cell"><div class="stat-key">Smoothing k</div><div class="stat-val plain" id="sv4">—</div></div>
+  <div class="stat-cell"><div class="stat-key">Max N</div><div class="stat-val plain" id="sv5">—</div></div>
+</div>
+
+<!-- DASHBOARD -->
+<div class="dashboard">
+
+  <!-- LEFT: Autocomplete -->
+  <div class="col-left">
+    <div class="ac-section">
+      <div class="sec-head">
+        <span class="sec-label">Autocomplete</span>
+        <span class="sec-meta" id="wordCount">0 tokens</span>
+      </div>
+      <div class="ac-input-wrap">
+        <textarea id="userInput" placeholder="Type a sentence to get next-word predictions…" oninput="onType()"></textarea>
+        <div class="ac-hint">Click a prediction to <em>append it</em> · Updates as you type</div>
+      </div>
+    </div>
+    <div class="sec-head" style="background:var(--bg)">
+      <span class="sec-label">Predictions</span>
+      <span class="sec-meta" id="sugCount"></span>
+    </div>
+    <div id="suggestBox" style="flex:1;min-height:60px">
+      <div class="empty-state">Awaiting input…</div>
+    </div>
+  </div>
+
+  <!-- RIGHT: Chart + Config -->
+  <div class="col-right">
+
+    <div class="chart-section">
+      <div class="sec-head">
+        <span class="sec-label">Avg Test Perplexity</span>
+        <span class="sec-meta">by n-gram order</span>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="perpChart" height="260"></canvas>
+      </div>
+    </div>
+
+    <div class="cfg-section">
+      <div class="sec-head"><span class="sec-label">Configuration</span></div>
+      <div id="cfgRows">
+        <div class="cfg-row"><span class="cfg-key">Dataset threshold</span><span class="cfg-val">—</span></div>
+        <div class="cfg-row"><span class="cfg-key">Smoothing (k)</span><span class="cfg-val">—</span></div>
+        <div class="cfg-row"><span class="cfg-key">Max n-gram order</span><span class="cfg-val">—</span></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const API = 'http://localhost:5000';
+let ready = false, debounce = null;
+const NGRAM_LABELS = ['uni','bi','tri','4','5','6'];
+const ORDER_NAMES  = {1:'Unigram',2:'Bigram',3:'Trigram',4:'4-gram',5:'5-gram',6:'6-gram'};
+
+/* ── STATUS ── */
+function pollStatus() {
+  fetch(API + '/status')
+    .then(r => r.json())
+    .then(d => {
+      if (d.ready) {
+        ready = true;
+        document.getElementById('statusDot').className = 'dot ok';
+        document.getElementById('statusLabel').textContent = 'Model ready';
+        loadMetrics();
+      } else setTimeout(pollStatus, 2000);
+    })
+    .catch(() => {
+      document.getElementById('statusDot').className = 'dot err';
+      document.getElementById('statusLabel').textContent = 'No server';
+      setTimeout(pollStatus, 4000);
+    });
+}
+
+/* ── METRICS ── */
+function loadMetrics() {
+  fetch(API + '/metrics').then(r => r.json()).then(renderMetrics).catch(() => {});
+}
+
+function renderMetrics(d) {
+  [
+    [num(d.vocabulary_size), false],
+    [num(d.train_sentences), false],
+    [num(d.test_sentences),  false],
+    [d.threshold,            true],
+    [d.k,                    true],
+    [d.max_n,                true],
+  ].forEach(([v, plain], i) => {
+    const el = document.getElementById('sv' + i);
+    el.textContent = v;
+    if (plain) el.classList.add('plain');
+  });
+
+  document.getElementById('cfgRows').innerHTML = [
+    ['Dataset threshold', d.threshold],
+    ['Smoothing (k)',     d.k],
+    ['Max n-gram order',  d.max_n],
+  ].map(([k, v]) =>
+    `<div class="cfg-row"><span class="cfg-key">${k}</span><span class="cfg-val">${v}</span></div>`
+  ).join('');
+
+  drawChart(d.avg_perplexity);
+}
+
+/* ── BAR CHART ── */
+function drawChart(perps) {
+  const canvas = document.getElementById('perpChart');
+  const dpr    = window.devicePixelRatio || 1;
+  const W      = canvas.parentElement.clientWidth - 40;
+  const H      = 260;
+
+  canvas.width  = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.width  = W + 'px';
+  canvas.style.height = H + 'px';
+
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+
+  const labels = ['Unigram','Bigram','Trigram','4-gram','5-gram','6-gram'];
+  const values = [1,2,3,4,5,6].map(n => perps[String(n)] || 0);
+  const maxVal = Math.max(...values) || 1;
+
+  const padL = 52, padR = 12, padT = 28, padB = 36;
+  const chartW = W - padL - padR;
+  const chartH = H - padT - padB;
+  const barCount = values.length;
+  const gap      = 10;
+  const barW     = (chartW - gap * (barCount - 1)) / barCount;
+
+  /* grid lines */
+  const gridSteps = 4;
+  ctx.font = '9px JetBrains Mono, monospace';
+  ctx.textAlign = 'right';
+
+  for (let i = 0; i <= gridSteps; i++) {
+    const y   = padT + chartH - (i / gridSteps) * chartH;
+    const val = (maxVal * i / gridSteps);
+
+    ctx.strokeStyle = '#1e2436';
+    ctx.lineWidth   = 1;
+    ctx.beginPath();
+    ctx.moveTo(padL, y);
+    ctx.lineTo(W - padR, y);
+    ctx.stroke();
+
+    ctx.fillStyle = '#4a5578';
+    ctx.fillText(fmtVal(val), padL - 6, y + 3);
+  }
+
+  /* bars */
+  values.forEach((v, i) => {
+    const x      = padL + i * (barW + gap);
+    const barH   = (v / maxVal) * chartH;
+    const y      = padT + chartH - barH;
+
+    /* bar fill */
+    ctx.fillStyle = '#f0a500';
+    ctx.fillRect(x, y, barW, barH);
+
+    /* top cap line */
+    ctx.fillStyle = '#ffd166';
+    ctx.fillRect(x, y, barW, 2);
+
+    /* value label above bar */
+    ctx.fillStyle = '#22c98a';
+    ctx.font      = '8px JetBrains Mono, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(fmtVal(v), x + barW / 2, y - 6);
+
+    /* x-axis label */
+    ctx.fillStyle = '#6b7a9e';
+    ctx.font      = '9px JetBrains Mono, monospace';
+    ctx.fillText(labels[i], x + barW / 2, padT + chartH + 18);
+  });
+
+  /* axis baseline */
+  ctx.strokeStyle = '#252d42';
+  ctx.lineWidth   = 1;
+  ctx.beginPath();
+  ctx.moveTo(padL, padT + chartH);
+  ctx.lineTo(W - padR, padT + chartH);
+  ctx.stroke();
+}
+
+function fmtVal(v) {
+  if (v >= 1000) return (v / 1000).toFixed(1) + 'k';
+  return Math.round(v).toString();
+}
+
+/* ── AUTOCOMPLETE ── */
+function onType() {
+  const ta    = document.getElementById('userInput');
+  const words = ta.value.trim().split(/\s+/).filter(Boolean);
+  document.getElementById('wordCount').textContent =
+    words.length + ' token' + (words.length !== 1 ? 's' : '');
+  clearTimeout(debounce);
+  debounce = setTimeout(fetchSuggestions, 280);
+}
+
+function fetchSuggestions() {
+  const text = document.getElementById('userInput').value.trim();
+  const box  = document.getElementById('suggestBox');
+  if (!text || !ready) {
+    box.innerHTML = '<div class="empty-state">Awaiting input…</div>';
+    document.getElementById('sugCount').textContent = '';
+    return;
+  }
+  box.innerHTML = '<div class="loading"><span></span><span></span><span></span></div>';
+  fetch(API + '/suggest', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({text})
+  })
+  .then(r => r.json())
+  .then(d => renderSuggestions(d.suggestions || []))
+  .catch(() => { box.innerHTML = '<div class="empty-state">Connection error</div>'; });
+}
+
+function renderSuggestions(sug) {
+  const box = document.getElementById('suggestBox');
+  const cnt = document.getElementById('sugCount');
+  if (!sug.length) {
+    box.innerHTML = '<div class="empty-state">No predictions found</div>';
+    cnt.textContent = '';
+    return;
+  }
+  cnt.textContent = sug.length + ' results';
+  const maxP = Math.max(...sug.map(s => s.probability));
+  box.innerHTML = '<div class="sug-wrap">' +
+    sug.map((s, i) => {
+      const pct  = maxP > 0 ? Math.round((s.probability / maxP) * 100) : 0;
+      const prob = (s.probability * 100).toFixed(3) + '%';
+      const ng   = NGRAM_LABELS[s.n - 1] + '-gram';
+      return `<div class="sug-row" onclick="appendWord('${esc(s.word)}')">
+        <div class="sug-rank">${i + 1}</div>
+        <div class="sug-word">${esc(s.word)}</div>
+        <div class="sug-bar-wrap"><div class="sug-bar-bg"><div class="sug-bar-fill" style="width:${pct}%"></div></div></div>
+        <div class="sug-prob">${prob}</div>
+        <div class="sug-ngram">${ng}</div>
+      </div>`;
+    }).join('') + '</div>';
+}
+
+function appendWord(w) {
+  const ta = document.getElementById('userInput');
+  ta.value = ta.value.trimEnd() + ' ' + w + ' ';
+  ta.focus();
+  onType();
+}
+
+/* ── UTILS ── */
+function num(n) { return n >= 1000 ? (n / 1000).toFixed(1) + 'k' : n; }
+function esc(s) {
+  return String(s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+pollStatus();
+</script>
+</body>
+</html>
